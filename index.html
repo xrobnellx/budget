@@ -3,50 +3,107 @@
 <head>
 <meta charset="utf-8">
 <title>Paycheck Budget</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1B4332">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <style>
   html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #1B4332; }
+  body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #EAF2EC; }
   iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100dvh; border: 0; margin: 0; padding: 0; display: block; background: #1B4332; }
-  #msg { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; padding: 24px; text-align: center; font: 16px/1.4 system-ui, sans-serif; color: #EAF2EC; }
+
+  /* Pantallas: se pueden desplazar si el teclado tapa; el centrado con margin:auto no corta el principio al desbordar */
+  #screen { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; }
+  [hidden] { display: none !important; }
+  .col { width: 100%; max-width: 420px; margin: auto; padding: 22px; box-sizing: border-box; text-align: center; }
+  .logo { width: 72px; height: 72px; border-radius: 24%; border: 1px solid #4C7A64; box-sizing: border-box; display: block; margin: 0 auto 14px; }
+  h1 { font-size: 23px; font-weight: 700; color: #EAF2EC; margin: 0 0 6px; }
+  .sub { font-size: 15px; color: #C4D6CA; margin: 0 0 18px; text-wrap: balance; }
+  .card { background: #fff; color: #1D3327; border-radius: 14px; padding: 18px; text-align: left; }
+  .lbl { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: #4B6355; margin: 0 0 8px; }
+  .campo { position: relative; }
+  .campo input { width: 100%; height: 50px; box-sizing: border-box; border: 1.5px solid #B9C8BE; border-radius: 10px; padding: 0 64px 0 12px; font: inherit; font-size: 16px; color: #1D3327; background: #fff; outline: none; -webkit-text-security: disc; text-security: disc; }
+  .campo input.visible { -webkit-text-security: none; text-security: none; }
+  .campo input:focus { border-color: #1B4332; }
+  .campo input.err, .campo input.err:focus { border-color: #B3402A; }
+  .campo input::placeholder { color: #8DA295; }
+  .ver { position: absolute; top: 5px; right: 5px; height: 40px; min-width: 52px; border: 0; background: transparent; color: #1B4332; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; border-radius: 8px; }
+  .msg { font-size: 14px; color: #B3402A; margin: 8px 0 0; }
+  .msg:empty { display: none; }
+  .btn { display: block; width: 100%; height: 50px; box-sizing: border-box; border-radius: 10px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 14px; border: 0; }
+  .btn.pri { background: #1B4332; color: #fff; }
+  .btn.pri:disabled { background: #A9BBB0; color: #1D3327; cursor: default; }
+  .btn.sec { background: #fff; color: #1B4332; border: 1.5px solid #1B4332; margin-top: 10px; }
+  .btn.quita { background: transparent; color: #B3402A; height: 44px; margin-top: 6px; }
+  .conf { margin-top: 10px; padding-top: 12px; border-top: 1px solid #DCE6DF; }
+  .conf p { margin: 0 0 4px; font-size: 14px; color: #1D3327; }
+  .fila { display: flex; gap: 10px; }
+  .fila .btn { margin-top: 8px; }
+  .btn.rojo { background: #B3402A; color: #fff; }
+  .btn.gris { background: #fff; color: #1B4332; border: 1.5px solid #B9C8BE; }
+  .volver { display: inline-block; margin-top: 14px; min-height: 44px; line-height: 44px; padding: 0 16px; border: 0; background: transparent; color: #EAF2EC; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+  #msg { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 16px; color: #EAF2EC; }
   #msg.on { display: flex; }
 </style>
 </head>
 <body>
 <div id="msg" role="alert">App link missing or invalid.</div>
+<div id="screen" hidden></div>
 <script>
 (function () {
-  var msg = document.getElementById('msg'), frame = null;
+  var CLAVE = 'paycheck-budget.appLink';
+  var screen = document.getElementById('screen'), aviso = document.getElementById('msg'), frame = null;
 
-  // Todo lo que va después del primer # (sin decodificar). Nunca se guarda ni se envía a ningún sitio.
-  function leer() {
-    var i = location.href.indexOf('#');
-    return i === -1 ? '' : location.href.slice(i + 1);
-  }
-
-  // Solo https, host exactamente script.google.com, sin usuario/clave/puerto y ruta /macros/…
-  function validar(raw) {
+  // ---------- validación ----------
+  // Base (la de siempre): https, host exactamente script.google.com, sin usuario/clave/puerto y ruta /macros/…
+  function base(raw) {
     if (!raw) return null;
     var u;
     try { u = new URL(raw); } catch (e) { return null; }
     if (u.protocol !== 'https:' || u.hostname !== 'script.google.com') return null;
     if (u.username || u.password || u.port) return null;
     if (u.pathname.indexOf('/macros/') !== 0) return null;
-    return u.href;
+    return u;
+  }
+  // Para guardar: además la ruta termina en /exec y hay un ?key= no vacío. → {href} | {error:'invalid'|'nokey'}
+  function estricta(raw) {
+    var u = base(String(raw || '').trim());
+    if (!u || !/\/exec$/.test(u.pathname)) return { error: 'invalid' };
+    if (!(u.searchParams.get('key') || '').trim()) return { error: 'nokey' };
+    return { href: u.href };
   }
 
-  function mostrar() {
-    var destino = validar(leer());
-    if (!destino) {
-      if (frame) { frame.remove(); frame = null; }
-      msg.className = 'on';
-      return;
-    }
-    msg.className = '';
+  // ---------- almacenamiento (todo en try/catch; nada se escribe en consola) ----------
+  // → {estado:'none'|'valid'|'invalid'|'error', href}
+  function leerGuardado() {
+    var v;
+    try { v = window.localStorage.getItem(CLAVE); } catch (e) { return { estado: 'error' }; }
+    if (v === null || v === '') return { estado: 'none' };
+    var r = estricta(v);
+    return r.href ? { estado: 'valid', href: r.href } : { estado: 'invalid' };
+  }
+  function guardar(href) {
+    try { window.localStorage.setItem(CLAVE, href); return window.localStorage.getItem(CLAVE) === href; } catch (e) { return false; }
+  }
+  function borrar() {
+    try { window.localStorage.removeItem(CLAVE); return window.localStorage.getItem(CLAVE) === null; } catch (e) { return false; }
+  }
+
+  // ---------- navegación sin historial extra ----------
+  function irARaiz() { try { history.replaceState(null, '', './'); } catch (e) {} }
+  function enSetup() { try { return new URLSearchParams(location.search).get('setup') === '1'; } catch (e) { return false; } }
+  function hashCrudo() { var i = location.href.indexOf('#'); return i === -1 ? '' : location.href.slice(i + 1); }
+
+  // ---------- iframe ----------
+  function quitarFrame() { if (frame) { frame.remove(); frame = null; } }
+  function abrirFrame(destino) {
+    screen.hidden = true; screen.textContent = ''; aviso.className = '';
     if (frame && frame.getAttribute('src') === destino) return;
-    if (frame) frame.remove();
+    quitarFrame();
     frame = document.createElement('iframe');
     frame.title = 'Paycheck Budget';
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -54,8 +111,106 @@
     document.body.appendChild(frame);
   }
 
-  window.addEventListener('hashchange', mostrar);
-  mostrar();
+  // ---------- pantallas ----------
+  function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; }
+
+  // modo: 'first' | 'change'; errorInicial: texto o ''
+  function pantalla(modo, errorInicial) {
+    quitarFrame(); aviso.className = '';
+    screen.textContent = ''; screen.hidden = false;
+    var col = el('div', 'col');
+    var logo = el('img', 'logo'); logo.src = 'icon-192.png'; logo.alt = ''; logo.width = 72; logo.height = 72;
+    col.appendChild(logo);
+    col.appendChild(el('h1', '', 'Paycheck Budget'));
+    col.appendChild(el('p', 'sub', modo === 'change' ? 'A link is saved on this phone.' : 'Paste your app link once. It stays on this phone only.'));
+
+    var card = el('div', 'card');
+    var lbl = el('label', 'lbl', modo === 'change' ? 'New app link' : 'App link'); lbl.setAttribute('for', 'link');
+    var campo = el('div', 'campo');
+    var inp = el('input'); inp.id = 'link'; inp.type = 'text'; inp.placeholder = 'https://script.google.com/…';
+    inp.setAttribute('autocomplete', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('spellcheck', 'false');
+    inp.setAttribute('inputmode', 'url'); inp.setAttribute('enterkeyhint', 'go'); inp.setAttribute('data-1p-ignore', ''); inp.setAttribute('data-lpignore', 'true');
+    var ver = el('button', 'ver', 'Show'); ver.type = 'button'; ver.setAttribute('aria-pressed', 'false');
+    campo.appendChild(inp); campo.appendChild(ver);
+    var err = el('div', 'msg', ''); err.setAttribute('role', 'alert');
+    var go = el('button', 'btn pri', 'Save & open'); go.type = 'button'; go.disabled = true;
+    card.appendChild(lbl); card.appendChild(campo); card.appendChild(err); card.appendChild(go);
+
+    function ponerError(t) { err.textContent = t; inp.classList.toggle('err', !!t); }
+    if (errorInicial) ponerError(errorInicial);
+
+    ver.addEventListener('click', function () {
+      var ahora = !inp.classList.contains('visible');
+      inp.classList.toggle('visible', ahora); ver.textContent = ahora ? 'Hide' : 'Show'; ver.setAttribute('aria-pressed', ahora ? 'true' : 'false');
+    });
+    inp.addEventListener('input', function () { go.disabled = inp.value.trim() === ''; ponerError(''); });
+    function enviar() {
+      if (go.disabled) return;
+      var r = estricta(inp.value);
+      if (!r.href) { ponerError(r.error === 'nokey' ? 'This link is missing its key. Copy the full link from your browser.' : "This isn't a valid app link. Copy the full link from your browser."); return; }
+      if (!guardar(r.href)) { ponerError("Couldn't save the link on this phone."); return; }
+      irARaiz(); ruta();
+    }
+    go.addEventListener('click', enviar);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); enviar(); } });
+
+    if (modo === 'change') {
+      var abrir = el('button', 'btn sec', 'Open app in Chrome to sign in'); abrir.type = 'button';
+      abrir.addEventListener('click', function () {
+        var g = leerGuardado();
+        if (g.estado === 'valid') window.open(g.href, '_blank', 'noopener,noreferrer');
+      });
+      card.appendChild(abrir);
+      var quita = el('button', 'btn quita', 'Remove saved link'); quita.type = 'button';
+      card.appendChild(quita);
+      quita.addEventListener('click', function () {
+        quita.hidden = true;
+        var conf = el('div', 'conf');
+        var p = el('p', '', 'Remove the saved link from this phone?'); conf.appendChild(p);
+        var f = el('div', 'fila');
+        var si = el('button', 'btn rojo', 'Remove'); si.type = 'button';
+        var no = el('button', 'btn gris', 'Cancel'); no.type = 'button';
+        f.appendChild(si); f.appendChild(no); conf.appendChild(f);
+        var e2 = el('div', 'msg', ''); e2.setAttribute('role', 'alert'); conf.appendChild(e2);
+        card.appendChild(conf);
+        no.addEventListener('click', function () { conf.remove(); quita.hidden = false; });
+        si.addEventListener('click', function () {
+          if (!borrar()) { e2.textContent = "Couldn't remove the link."; return; }
+          pantalla('first', '');
+        });
+      });
+    }
+    col.appendChild(card);
+
+    if (modo === 'change') {
+      var volver = el('button', 'volver', '‹ Back to the app'); volver.type = 'button';
+      volver.addEventListener('click', function () { irARaiz(); ruta(); });
+      col.appendChild(volver);
+    }
+    screen.appendChild(col);
+    screen.scrollTop = 0;
+  }
+
+  // ---------- qué abre index.html, en este orden ----------
+  function ruta() {
+    var g = leerGuardado();
+    // a. ?setup=1
+    if (enSetup()) { pantalla(g.estado === 'valid' ? 'change' : 'first', g.estado === 'invalid' ? 'The saved link is no longer valid. Paste it again.' : ''); return; }
+    // b. algo después del # (igual que siempre; no se guarda)
+    var h = hashCrudo();
+    if (h) {
+      var u = base(h);
+      if (!u) { quitarFrame(); screen.hidden = true; screen.textContent = ''; aviso.className = 'on'; return; }
+      abrirFrame(u.href); return;
+    }
+    // c. link guardado válido
+    if (g.estado === 'valid') { abrirFrame(g.href); return; }
+    // d. nada guardado (o inválido: se dice)
+    pantalla('first', g.estado === 'invalid' ? 'The saved link is no longer valid. Paste it again.' : '');
+  }
+
+  window.addEventListener('hashchange', ruta);
+  ruta();
 })();
 </script>
 </body>
