@@ -46,17 +46,14 @@
   .btn.rojo { background: #B3402A; color: #fff; }
   .btn.gris { background: #fff; color: #1B4332; border: 1.5px solid #B9C8BE; }
   .volver { display: inline-block; margin-top: 14px; min-height: 44px; line-height: 44px; padding: 0 16px; border: 0; background: transparent; color: #EAF2EC; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
-  #msg { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; padding: 24px; text-align: center; font-size: 16px; color: #EAF2EC; }
-  #msg.on { display: flex; }
 </style>
 </head>
 <body>
-<div id="msg" role="alert">App link missing or invalid.</div>
 <div id="screen" hidden></div>
 <script>
 (function () {
   var CLAVE = 'paycheck-budget.appLink';
-  var screen = document.getElementById('screen'), aviso = document.getElementById('msg'), frame = null;
+  var screen = document.getElementById('screen'), frame = null;
 
   // ---------- validación ----------
   // Base (la de siempre): https, host exactamente script.google.com, sin usuario/clave/puerto y ruta /macros/…
@@ -96,12 +93,11 @@
   // ---------- navegación sin historial extra ----------
   function irARaiz() { try { history.replaceState(null, '', './'); } catch (e) {} }
   function enSetup() { try { return new URLSearchParams(location.search).get('setup') === '1'; } catch (e) { return false; } }
-  function hashCrudo() { var i = location.href.indexOf('#'); return i === -1 ? '' : location.href.slice(i + 1); }
 
   // ---------- iframe ----------
   function quitarFrame() { if (frame) { frame.remove(); frame = null; } }
   function abrirFrame(destino) {
-    screen.hidden = true; screen.textContent = ''; aviso.className = '';
+    screen.hidden = true; screen.textContent = '';
     if (frame && frame.getAttribute('src') === destino) return;
     quitarFrame();
     frame = document.createElement('iframe');
@@ -116,7 +112,7 @@
 
   // modo: 'first' | 'change'; errorInicial: texto o ''
   function pantalla(modo, errorInicial) {
-    quitarFrame(); aviso.className = '';
+    quitarFrame();
     screen.textContent = ''; screen.hidden = false;
     var col = el('div', 'col');
     var logo = el('img', 'logo'); logo.src = 'icon-192.png'; logo.alt = ''; logo.width = 72; logo.height = 72;
@@ -196,13 +192,8 @@
     var g = leerGuardado();
     // a. ?setup=1
     if (enSetup()) { pantalla(g.estado === 'valid' ? 'change' : 'first', g.estado === 'invalid' ? 'The saved link is no longer valid. Paste it again.' : ''); return; }
-    // b. algo después del # (igual que siempre; no se guarda)
-    var h = hashCrudo();
-    if (h) {
-      var u = base(h);
-      if (!u) { quitarFrame(); screen.hidden = true; screen.textContent = ''; aviso.className = 'on'; return; }
-      abrirFrame(u.href); return;
-    }
+    // b. lo que venga después del # se ignora y se borra de la barra: un link ajeno no puede abrir otra página dentro del marco
+    if (location.href.indexOf('#') !== -1) irARaiz();
     // c. link guardado válido
     if (g.estado === 'valid') { abrirFrame(g.href); return; }
     // d. nada guardado (o inválido: se dice)
