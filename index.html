@@ -135,6 +135,34 @@
     }, 600); // deja que la app gaste sus entradas del historial
   });
 
+  // ---------- alto visible para la app (teclado) ----------
+  // La app saluda con 'pb-vis'; se le contesta, y se le avisa en cada cambio, dónde empieza y dónde termina lo visible DENTRO del iframe.
+  // Solo salen esos dos números: dentro del iframe el navegador no le dice a la app dónde está el teclado.
+  var visApp = null, visOrigen = '', visPendiente = false;
+  function visEnviar() {
+    if (!frame || !visApp || !esDeLaApp(visApp)) return; // iframe recreado: la app nueva saluda otra vez
+    var vv = window.visualViewport;
+    var r = frame.getBoundingClientRect();
+    var desde = vv ? vv.offsetTop : 0, alto = vv ? vv.height : window.innerHeight;
+    visApp.postMessage({ pb: 'vis', top: Math.round(Math.max(0, desde - r.top)), bottom: Math.round(Math.min(r.height, desde + alto - r.top)) }, visOrigen);
+  }
+  function visAvisar() {
+    if (visPendiente) return;
+    visPendiente = true;
+    window.requestAnimationFrame(function () { visPendiente = false; visEnviar(); });
+  }
+  window.addEventListener('message', function (e) {
+    if (e.data !== 'pb-vis') return;
+    if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!esDeLaApp(e.source)) return;
+    visApp = e.source; visOrigen = e.origin;
+    visEnviar();
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', visAvisar);
+    window.visualViewport.addEventListener('scroll', visAvisar);
+  }
+
   // ---------- pantallas ----------
   function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; }
 
