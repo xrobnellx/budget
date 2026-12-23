@@ -107,6 +107,34 @@
     document.body.appendChild(frame);
   }
 
+  // ---------- Refresh pedido por la app ----------
+  // La app solo manda el texto 'pb-refresh'. No se recibe URL, clave ni dato: lo único que se hace es volver a crear el iframe con la URL que ya tiene.
+  var recargando = false;
+  function esDeLaApp(w) { // la ventana que habla tiene que ser el iframe de la app o una de las que anida
+    if (!frame || !w) return false;
+    var mio = frame.contentWindow;
+    for (var i = 0; i < 6 && w; i++) {
+      if (w === mio) return true;
+      var p; try { p = w.parent; } catch (e) { return false; }
+      if (p === w) return false;
+      w = p;
+    }
+    return false;
+  }
+  window.addEventListener('message', function (e) {
+    if (e.data !== 'pb-refresh') return;
+    if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!esDeLaApp(e.source) || recargando) return;
+    recargando = true;
+    e.source.postMessage('pb-refresh-ack', e.origin); // primero el recibido, luego la recarga
+    setTimeout(function () {
+      recargando = false;
+      if (!frame) return;
+      var destino = frame.getAttribute('src');
+      quitarFrame(); abrirFrame(destino); // quitar y crear (no cambiar src) para no sumar entradas al historial
+    }, 600); // deja que la app gaste sus entradas del historial
+  });
+
   // ---------- pantallas ----------
   function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; }
 
