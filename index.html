@@ -95,7 +95,7 @@
   function enSetup() { try { return new URLSearchParams(location.search).get('setup') === '1'; } catch (e) { return false; } }
 
   // ---------- iframe ----------
-  function quitarFrame() { if (frame) { frame.remove(); frame = null; } }
+  function quitarFrame() { guardiaQuitar(); if (frame) { frame.remove(); frame = null; } }
   function abrirFrame(destino) {
     screen.hidden = true; screen.textContent = '';
     if (frame && frame.getAttribute('src') === destino) return;
@@ -162,6 +162,34 @@
     window.visualViewport.addEventListener('resize', visAvisar);
     window.visualViewport.addEventListener('scroll', visAvisar);
   }
+
+  // ---------- Atrás en Home (app recién abierta, sin tocar) ----------
+  // Android entrega el Atrás a CloseWatcher solo en la ventana con foco, y antes del primer toque el foco lo tiene el marco.
+  // La app pide el suyo con 'pb-atras-on' y lo quita con 'pb-atras-off'. Gasta un Atrás y se acaba: el marco NUNCA lo vuelve a crear
+  // por su cuenta, así que si la app no contesta, el siguiente Atrás sale normal. Solo sale de aquí el aviso, ningún dato.
+  var guardia = null, guardiaApp = null, guardiaOrigen = '';
+  function guardiaQuitar() {
+    if (!guardia) return;
+    var g = guardia; guardia = null;
+    try { g.destroy(); } catch (e) { console.warn('back guard: destroy failed'); }
+  }
+  window.addEventListener('message', function (e) {
+    if (e.data !== 'pb-atras-on' && e.data !== 'pb-atras-off') return;
+    if (!/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!esDeLaApp(e.source)) return;
+    if (e.data === 'pb-atras-off') { guardiaQuitar(); return; }
+    guardiaApp = e.source; guardiaOrigen = e.origin;
+    if (guardia || typeof window.CloseWatcher !== 'function') return;
+    try {
+      var g = new window.CloseWatcher();
+      g.onclose = function () {
+        if (guardia !== g) return;
+        guardia = null;
+        if (frame && esDeLaApp(guardiaApp)) guardiaApp.postMessage({ pb: 'atras' }, guardiaOrigen);
+      };
+      guardia = g;
+    } catch (e2) { console.warn('back guard: CloseWatcher failed'); }
+  });
 
   // ---------- pantallas ----------
   function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; }
